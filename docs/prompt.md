@@ -17,7 +17,11 @@
     scripts/backup-all.sh     — бэкап секретов + docker volumes
     scripts/update-all.sh     — apt + docker compose по COMPOSE_DIRS
     scripts/healthcheck.sh    — сводка состояния
-    scripts/wg-manager.sh     — WireGuard (НЕ используется, если INSTALL_WG=no)
+    scripts/wg-manager.sh     — управление WireGuard (add/remove/list/adopt)
+    scripts/update-wg-allowed-ips.sh — обновление AllowedIPs (Telegram/Meta/ChatGPT)
+    scripts/chatgpt-ips.txt   — статические CIDR для ChatGPT
+    scripts/wg-routing-up.sh  — PostUp для wg0 (маршрутизация через 109.172.92.118)
+    scripts/wg-routing-down.sh — PostDown для wg0
     scripts/wg-exclude-ru.sh   — WireGuard split-tunnel (НЕ используется)
     scripts/wg-include-blocked.sh — WireGuard VPN (НЕ используется)
 
@@ -43,18 +47,23 @@
 - Секреты никогда не коммитить в Git. `.gitignore` уже исключает
   `.env`, `secrets/`, `*.log`, `*.conf`.
 
-## WireGuard — опционально, по умолчанию ВЫКЛЮЧЕН
+## WireGuard — ВКЛЮЧЁН, split-tunnel
 
-- В текущем развёртывании (`forcibly`) WG **не установлен**
-  (`INSTALL_WG=no` в `server-infra/bootstrap.sh`).
-- WG-скрипты (`wg-manager.sh`, `wg-exclude-ru.sh`,
-  `wg-include-blocked.sh`) **не запускать**, пока нет явного запроса
-  и пока WG не установлен.
-- `backup-all.sh` и `healthcheck.sh` от WG **не зависят** —
-  `/etc/wireguard` просто пропускается, `healthcheck.sh` выдаёт warning
-  «wg не установлен» (это норма).
-- **НЕ предлагать** WireGuard, VPN, SNAT, MASQUERADE, MSS clamping,
-  MTU experiments без явного запроса — это откатано.
+- Сервер `forcibly`, подсеть `10.8.0.0/24`. Endpoint для клиентов: `109.172.92.118:51820`.
+- Привязка WG к `109.172.92.118` реализована через `FwMark = 0x109` +
+  policy routing (таблица `wg109`) + SNAT.
+- В `wg0.conf` используются `PostUp`/`PostDown`, вызывающие
+  `/usr/local/sbin/wg-routing-up.sh` и `/usr/local/sbin/wg-routing-down.sh`.
+- Split-tunnel: через VPN идут только Telegram, Meta (Facebook/Instagram/WhatsApp)
+  и ChatGPT. Остальной трафик — напрямую.
+- Список CIDR: `/var/lib/wg-manager/allowed-ips.txt`. Обновляется скриптом
+  `update-wg-allowed-ips.sh` (cron, 04:00).
+- Управление клиентами: `wg-manager.sh` (`add`, `remove`, `list`, `adopt`).
+  Клиенты и QR лежат в `/etc/wireguard/clients/`.
+- **При восстановлении сервера** сначала скопировать routing-скрипты в
+  `/usr/local/sbin/`, а `update-wg-allowed-ips.sh` и `chatgpt-ips.txt` — в
+  `/usr/local/bin/` и `/usr/local/share/` соответственно.
+- **НЕ менять** сетевую маршрутизацию/SNAT без явного запроса (текущая схема рабочая).
 
 ## Правила для ассистента
 
